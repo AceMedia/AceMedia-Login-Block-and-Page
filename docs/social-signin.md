@@ -1,4 +1,4 @@
-# Social sign-in (Google)
+# Social sign-in (Google and Discord)
 
 Lets a site offer "Sign in with Google" from its own sign-up and log-in UI. Google sign-in itself is done by Site Kit's Sign in with Google module, which must be active and have a client ID. Without it nothing here does anything.
 
@@ -39,3 +39,27 @@ The button must be on the same origin as the WordPress login address: the sign-i
 | `acemedia_social_signin_login` (action, user, provider, is_new) | Someone signed in. |
 
 New accounts carry the user meta `_ace_signin_provider` (`google`).
+
+## Discord
+
+Discord sign-in is built in and needs no other plugin. Settings → Discord sign-in takes the client ID and secret of a Discord application and shows the redirect address to add under OAuth2 → Redirects in Discord's developer portal. The two values can instead be set as `ACEMEDIA_DISCORD_CLIENT_ID` and `ACEMEDIA_DISCORD_CLIENT_SECRET` in `wp-config.php`, which keeps the secret out of the database.
+
+It asks Discord for `identify` and `email` only. No Discord token is stored, and servers and roles are never read.
+
+Send the browser to `window.aceSocialSignin.discordUrl(redirectTo, 'login')` to join or log in, or with `'connect'` to link Discord to the signed-in member. In PHP, `Discord_Signin::public_config()`, `::connect_url()`, `::disconnect_url()` and `::connection($user_id)` give the same.
+
+What happens when someone comes back from Discord:
+
+| Situation | Result |
+| --- | --- |
+| Signed in | The Discord account is linked to that member (`discord-linked`), unless another member holds it (`discord-taken`). |
+| Signed out, Discord account already linked | Logged in (`discord-login`). |
+| Signed out, email matches an account that is not linked | Refused (`discord-email-exists`). Accounts are never merged on Discord's word alone. |
+| Signed out, new person | An account is created (`discord-joined`) when registration is open, the site allows it and Discord reports the email as verified. Otherwise `discord-closed` or `discord-no-email`. |
+| The member uses this plugin's two-step verification and their Discord has none | Refused (`discord-needs-2fa`). Change with the `acemedia_discord_signin_require_mfa` filter. |
+
+Every outcome returns to `redirect_to` with `?ace_signin=<result>` so the site can show its own message. Other results: `discord-unlinked`, `discord-login-first`, `discord-cancelled`, `discord-expired`, `discord-failed`, `discord-unavailable`.
+
+The hooks in the table above apply with the provider `discord`. Two more actions fire for links: `acemedia_social_signin_connected` (user_id, provider, profile) and `acemedia_social_signin_disconnected` (user_id, provider). A linked member has the user meta `_ace_discord_id`, `_ace_discord_username` and `_ace_discord_avatar`.
+
+Pages that show the button are usually cached for guests. Purge the page cache after switching Discord sign-in on or off.

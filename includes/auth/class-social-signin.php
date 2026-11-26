@@ -1,6 +1,7 @@
 <?php
 /**
- * Social sign-in for any site: today Google, through Site Kit's "Sign in with Google" module.
+ * Social sign-in for any site: Google, through Site Kit's "Sign in with Google" module, and
+ * Discord (class-discord-signin.php), which shares the hooks below.
  *
  * Site Kit does the sign-in itself (wp-login.php?action=googlesitekit_auth). This class makes
  * that usable from a site's own sign-up and log-in UI and tidies what Site Kit leaves rough:
@@ -73,7 +74,7 @@ final class Social_Signin {
 
     /** Public config for every provider, keyed by provider. A provider that is off is null. */
     public static function config() {
-        return ['google' => self::google_config()];
+        return ['google' => self::google_config(), 'discord' => class_exists(Discord_Signin::class) ? Discord_Signin::public_config() : null];
     }
 
     public static function script_url() {
@@ -158,11 +159,25 @@ final class Social_Signin {
         if ($update || empty($data['user_login']) || !is_email($data['user_login'])) {
             return $data;
         }
-        $email = (string) $data['user_login'];
-        $source = trim((string) ($data['display_name'] ?? ''));
-        $base = self::slug('' !== $source ? $source : strstr($email, '@', true));
+        $login = self::unique_handle((string) ($data['display_name'] ?? ''), (string) $data['user_login']);
+        $login = (string) apply_filters('acemedia_social_signin_username', $login, $userdata, 'google');
+        if ('' === $login || is_email($login) || username_exists($login)) {
+            return $data;
+        }
+        $data['user_login'] = $login;
+        $data['user_nicename'] = sanitize_title($login);
+        return $data;
+    }
+
+    /**
+     * A free username built from a person's name, falling back to the part of their email
+     * before the @, then to "member". Lower-case letters and digits only, numbered if taken.
+     */
+    public static function unique_handle($name, $email = '') {
+        $local = (string) strstr((string) $email, '@', true);
+        $base = self::slug('' !== trim((string) $name) ? $name : $local);
         if (strlen($base) < 3) {
-            $base = self::slug((string) strstr($email, '@', true));
+            $base = self::slug($local);
         }
         if (strlen($base) < 3) {
             $base = 'member';
@@ -178,13 +193,7 @@ final class Social_Signin {
                 break;
             }
         }
-        $login = (string) apply_filters('acemedia_social_signin_username', $login, $userdata, 'google');
-        if ('' === $login || is_email($login) || username_exists($login)) {
-            return $data;
-        }
-        $data['user_login'] = $login;
-        $data['user_nicename'] = sanitize_title($login);
-        return $data;
+        return $login;
     }
 
     private static function slug($text) {

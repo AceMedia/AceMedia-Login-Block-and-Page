@@ -50,6 +50,17 @@
 
     api.googleReady = () => !!api.google?.clientID;
 
+    /* Discord is a plain round trip: send the browser to this address. mode is 'login' (join or
+       log in) or 'connect' (link to the signed-in member). Returns '' when Discord is off. */
+    api.discordUrl = (redirectTo, mode) => {
+        const start = api.discord?.startURL;
+        if (!start) return '';
+        const url = new URL(start, window.location.href);
+        url.searchParams.set('mode', mode === 'connect' ? 'connect' : 'login');
+        url.searchParams.set('redirect_to', redirectTo || window.location.href);
+        return url.href;
+    };
+
     api.mountGoogle = (element, options = {}) => {
         const config = api.google;
         if (!config?.clientID || !element) return Promise.reject(new Error('not-configured'));
