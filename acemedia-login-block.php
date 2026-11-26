@@ -110,6 +110,7 @@ require_once ACEMEDIA_LOGIN_BLOCK_PATH . 'includes/auth/class-passkeys.php';
 require_once ACEMEDIA_LOGIN_BLOCK_PATH . 'includes/auth/class-two-factor.php';
 require_once ACEMEDIA_LOGIN_BLOCK_PATH . 'includes/auth/class-backup-codes.php';
 require_once ACEMEDIA_LOGIN_BLOCK_PATH . 'includes/auth/class-authentication.php';
+require_once ACEMEDIA_LOGIN_BLOCK_PATH . 'includes/auth/class-social-signin.php';
 
 // Block includes
 require_once ACEMEDIA_LOGIN_BLOCK_PATH . 'includes/blocks/class-login-block.php';
