@@ -3,7 +3,9 @@
 
    window.aceSocialSignin.mountGoogle(element, {
        redirectTo,              where to land afterwards (same site); the server may override it
+       connectNonce,            link Google to the signed-in member (Social_Signin::google_connect_nonce())
        theme, text, shape, width,   Google button options
+       icon,                    true for the round logo-only button
        onBusy(bool), onError(code), onSuccess(url)   onSuccess defaults to following the redirect
    }) returns a promise that resolves once the button is drawn. */
 (() => {
@@ -31,11 +33,16 @@
         const body = new URLSearchParams();
         body.append('credential', response.credential);
         body.append('select_by', response.select_by || '');
+        // Linking Google to the member who is already signed in (Site Kit's existing-user flow).
+        if (options.connectNonce) {
+            body.append('integration', 'existing_user');
+            body.append('connect_nonce', options.connectNonce);
+        }
         options.onBusy?.(true);
         return fetch(config.loginURI, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body })
             .then((result) => {
                 const landed = new URL(result.url, window.location.href);
-                const error = landed.searchParams.get('error') || '';
+                const error = landed.searchParams.get('error') || landed.searchParams.get('googlesitekit_error') || '';
                 if (!result.ok || !result.redirected || error.startsWith(config.errorPrefix || 'googlesitekit_auth')) {
                     throw new Error(error || 'failed');
                 }
@@ -78,9 +85,15 @@
                 library_name: 'Site-Kit',
                 callback: (response) => send(config, response, options),
             });
-            const button = { type: 'standard', theme: options.theme || 'outline', text: options.text || 'continue_with', shape: options.shape || 'pill', logo_alignment: 'left' };
-            const width = Number(options.width) || Math.min(400, Math.max(200, Math.floor(element.getBoundingClientRect().width)));
-            if (width) button.width = width;
+            // options.icon draws Google's round logo-only button, for tight rows beside other buttons.
+            const button = options.icon
+                ? { type: 'icon', theme: options.theme || 'outline', shape: options.shape || 'circle', size: 'large' }
+                : { type: 'standard', theme: options.theme || 'outline', text: options.text || 'continue_with', shape: options.shape || 'pill', logo_alignment: 'left' };
+            if (!options.icon) {
+                // offsetWidth, not the bounding box: a sheet that is still animating in is scaled.
+                const width = Number(options.width) || Math.min(400, Math.max(200, Math.floor(element.offsetWidth || element.getBoundingClientRect().width)));
+                if (width) button.width = width;
+            }
             element.textContent = '';
             google.renderButton(element, button);
         });

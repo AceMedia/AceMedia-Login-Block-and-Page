@@ -13,7 +13,8 @@
  * What the callback does:
  *   signed in                      -> link this Discord account to the member
  *   signed out, Discord id linked  -> log that member in
- *   signed out, email matches an account that is not linked -> refuse, never merge silently
+ *   signed out, verified email matches an account -> link it and log in (same proof as a
+ *                                    password reset); filter acemedia_discord_signin_link_by_email
  *   signed out, new                -> create an account, when the site allows it
  *
  * Every outcome returns to redirect_to with ?ace_signin=<result>, so the site can say what
@@ -228,10 +229,24 @@ final class Discord_Signin {
         if ('' === $profile['email'] || !$profile['verified']) {
             self::finish($redirect, 'discord-no-email');
         }
-        if (email_exists($profile['email'])) {
-            // Their address has an account, but it has never been linked. Logging them in on
-            // Discord's word alone would hand the account to whoever controls that Discord.
-            self::finish($redirect, 'discord-email-exists');
+        $match = get_user_by('email', $profile['email']);
+        if ($match) {
+            // Their address already has an account here. Discord has verified that they own the
+            // address, which is the same proof a password reset asks for, so link and log in.
+            // A site can refuse with the filter and send people to connect from their settings.
+            if (!apply_filters('acemedia_discord_signin_link_by_email', true, $match, $profile)) {
+                self::finish($redirect, 'discord-email-exists');
+            }
+            if (self::needs_stronger_proof($match, $profile)) {
+                self::finish($redirect, 'discord-needs-2fa');
+            }
+            if ('' !== (string) get_user_meta($match->ID, self::META_ID, true)) {
+                // That account is already tied to a different Discord account.
+                self::finish($redirect, 'discord-email-exists');
+            }
+            do_action('acemedia_social_signin_connected', (int) $match->ID, 'discord', $profile);
+            self::sign_in($match, $profile, false);
+            self::finish($redirect, 'discord-login', $match, false);
         }
         $open = (bool) get_option('users_can_register') && (bool) apply_filters('acemedia_social_signin_allow_registration', true, 'discord');
         if (!$open) {

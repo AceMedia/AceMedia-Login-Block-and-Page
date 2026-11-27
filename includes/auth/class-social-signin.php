@@ -72,6 +72,37 @@ final class Social_Signin {
         ];
     }
 
+    /** Where Site Kit records which Google account a member has linked. */
+    private static function google_meta_key() {
+        global $wpdb;
+        return $wpdb->get_blog_prefix() . 'googlesitekitpersistent_siwg_google_user_hid';
+    }
+
+    public static function google_connected($user_id) {
+        return '' !== (string) get_user_meta((int) $user_id, self::google_meta_key(), true);
+    }
+
+    /**
+     * For a signed-in member's "connect Google" button: pass as `connectNonce` to mountGoogle.
+     * Site Kit ties the link to this session with it. '' when Google sign-in is off.
+     */
+    public static function google_connect_nonce() {
+        if (!is_user_logged_in() || !self::google_config()) {
+            return '';
+        }
+        return wp_create_nonce(constant(self::GOOGLE_AUTH_CLASS . '::CONNECT_EXISTING_USER_NONCE_ACTION'));
+    }
+
+    public static function disconnect_google($user_id) {
+        $user_id = (int) $user_id;
+        if (!$user_id || !self::google_connected($user_id)) {
+            return false;
+        }
+        delete_user_meta($user_id, self::google_meta_key());
+        do_action('acemedia_social_signin_disconnected', $user_id, 'google');
+        return true;
+    }
+
     /** Public config for every provider, keyed by provider. A provider that is off is null. */
     public static function config() {
         return ['google' => self::google_config(), 'discord' => class_exists(Discord_Signin::class) ? Discord_Signin::public_config() : null];

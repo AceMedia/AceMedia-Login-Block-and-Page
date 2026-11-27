@@ -54,7 +54,7 @@ What happens when someone comes back from Discord:
 | --- | --- |
 | Signed in | The Discord account is linked to that member (`discord-linked`), unless another member holds it (`discord-taken`). |
 | Signed out, Discord account already linked | Logged in (`discord-login`). |
-| Signed out, email matches an account that is not linked | Refused (`discord-email-exists`). Accounts are never merged on Discord's word alone. |
+| Signed out, Discord-verified email matches an account that is not linked | Linked and logged in (`discord-login`): a verified address is the same proof a password reset asks for. Return false from `acemedia_discord_signin_link_by_email` to refuse instead (`discord-email-exists`). Also refused when that account is already tied to a different Discord account. |
 | Signed out, new person | An account is created (`discord-joined`) when registration is open, the site allows it and Discord reports the email as verified. Otherwise `discord-closed` or `discord-no-email`. |
 | The member uses this plugin's two-step verification and their Discord has none | Refused (`discord-needs-2fa`). Change with the `acemedia_discord_signin_require_mfa` filter. |
 
@@ -63,3 +63,9 @@ Every outcome returns to `redirect_to` with `?ace_signin=<result>` so the site c
 The hooks in the table above apply with the provider `discord`. Two more actions fire for links: `acemedia_social_signin_connected` (user_id, provider, profile) and `acemedia_social_signin_disconnected` (user_id, provider). A linked member has the user meta `_ace_discord_id`, `_ace_discord_username` and `_ace_discord_avatar`.
 
 Pages that show the button are usually cached for guests. Purge the page cache after switching Discord sign-in on or off.
+
+## Connecting Google to a member who is already signed in
+
+`Social_Signin::google_connected($user_id)` says whether a member has linked Google. To link, mount the button with `connectNonce: Social_Signin::google_connect_nonce()` (Site Kit's existing-user flow); pass `onSuccess` to stay on the page. `Social_Signin::disconnect_google($user_id)` unlinks.
+
+`mountGoogle` also takes `icon: true` for Google's round logo-only button.
