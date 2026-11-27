@@ -20,6 +20,9 @@
  * Every outcome returns to redirect_to with ?ace_signin=<result>, so the site can say what
  * happened in its own UI. Hooks are the ones in class-social-signin.php, with provider
  * 'discord', plus acemedia_discord_signin_require_mfa.
+ *
+ * Before anyone is logged in, Social_Signin::admit() applies the lockout and sends an account
+ * that uses two-step verification to the login form for its second step.
  */
 namespace AceLoginBlock\Auth;
 
@@ -39,8 +42,6 @@ final class Discord_Signin {
         add_action('login_form_ace_discord_start', [self::class, 'start']);
         add_action('login_form_ace_discord_callback', [self::class, 'callback']);
         add_action('login_form_ace_discord_disconnect', [self::class, 'disconnect']);
-        add_action('admin_menu', [self::class, 'menu']);
-        add_action('admin_post_ace_discord_signin_save', [self::class, 'save']);
     }
 
     /* ---------------------------------------------------------------- settings */
@@ -50,7 +51,8 @@ final class Discord_Signin {
         $raw = get_option(self::OPTION, []);
         $raw = is_array($raw) ? $raw : [];
         $id = defined('ACEMEDIA_DISCORD_CLIENT_ID') ? (string) ACEMEDIA_DISCORD_CLIENT_ID : (string) ($raw['client_id'] ?? '');
-        $secret = defined('ACEMEDIA_DISCORD_CLIENT_SECRET') ? (string) ACEMEDIA_DISCORD_CLIENT_SECRET : (string) ($raw['client_secret'] ?? '');
+        // Saved secrets are encrypted at rest; one saved by an earlier version is read as it is.
+        $secret = defined('ACEMEDIA_DISCORD_CLIENT_SECRET') ? (string) ACEMEDIA_DISCORD_CLIENT_SECRET : (string) acemedia_login_block_decrypt((string) ($raw['client_secret'] ?? ''));
         return [
             'enabled' => !empty($raw['enabled']) || (defined('ACEMEDIA_DISCORD_CLIENT_ID') && defined('ACEMEDIA_DISCORD_CLIENT_SECRET')),
             'client_id' => trim($id),
@@ -142,6 +144,8 @@ final class Discord_Signin {
     private static function finish($redirect, $result, $user = null, $is_new = false) {
         $redirect = $redirect ?: home_url('/');
         if ($user instanceof \WP_User && in_array($result, ['discord-login', 'discord-joined'], true)) {
+            // The same filter a password login passes through, so per role redirects apply.
+            $redirect = (string) apply_filters('login_redirect', $redirect, $redirect, $user);
             $redirect = (string) apply_filters('acemedia_social_signin_redirect', $redirect, $user, $is_new, 'discord');
             $redirect = wp_validate_redirect($redirect, home_url('/'));
         }
@@ -151,15 +155,18 @@ final class Discord_Signin {
     }
 
     public static function start() {
-        // phpcs:disable WordPress.Security.NonceVerification.Recommended -- starts a flow; the state cookie guards the return.
+        // phpcs:disable WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput -- starts a flow; the state cookie guards the return, and clean_redirect() unslashes and validates the address.
         $redirect = self::clean_redirect($_GET['redirect_to'] ?? '');
         $mode = isset($_GET['mode']) && 'connect' === $_GET['mode'] ? 'connect' : 'login';
-        // phpcs:enable
+        // phpcs:enable WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput
         if (!self::ready()) {
             self::finish($redirect, 'discord-unavailable');
         }
         if ('connect' === $mode && !is_user_logged_in()) {
             self::finish($redirect, 'discord-login-first');
+        }
+        if ('login' === $mode && !is_user_logged_in() && Social_Signin::address_locked()) {
+            self::finish($redirect, 'discord-locked');
         }
         $state = bin2hex(random_bytes(16));
         set_transient('ace_dc_' . $state, ['mode' => $mode, 'redirect' => $redirect, 'uid' => get_current_user_id()], self::STATE_TTL);
@@ -178,12 +185,12 @@ final class Discord_Signin {
     }
 
     public static function callback() {
-        // phpcs:disable WordPress.Security.NonceVerification.Recommended -- guarded by the single-use state below.
+        // phpcs:disable WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput -- guarded by the single-use state below; the state is reduced to hex, and the code is only ever sent to Discord.
         $state = isset($_GET['state']) ? preg_replace('/[^a-f0-9]/', '', (string) wp_unslash($_GET['state'])) : '';
         $code = isset($_GET['code']) ? (string) wp_unslash($_GET['code']) : '';
         $denied = !empty($_GET['error']);
-        // phpcs:enable
-        $cookie = isset($_COOKIE[self::COOKIE]) ? (string) $_COOKIE[self::COOKIE] : '';
+        // phpcs:enable WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput
+        $cookie = isset($_COOKIE[self::COOKIE]) ? preg_replace('/[^a-f0-9]/', '', (string) wp_unslash($_COOKIE[self::COOKIE])) : '';
         self::set_state_cookie('', 0);
         $saved = 32 === strlen($state) ? get_transient('ace_dc_' . $state) : false;
         if (32 === strlen($state)) {
@@ -222,8 +229,7 @@ final class Discord_Signin {
             if (self::needs_stronger_proof($user, $profile)) {
                 self::finish($redirect, 'discord-needs-2fa');
             }
-            self::sign_in($user, $profile, false);
-            self::finish($redirect, 'discord-login', $user, false);
+            self::enter($user, $profile, $redirect, false);
         }
 
         if ('' === $profile['email'] || !$profile['verified']) {
@@ -244,9 +250,7 @@ final class Discord_Signin {
                 // That account is already tied to a different Discord account.
                 self::finish($redirect, 'discord-email-exists');
             }
-            do_action('acemedia_social_signin_connected', (int) $match->ID, 'discord', $profile);
-            self::sign_in($match, $profile, false);
-            self::finish($redirect, 'discord-login', $match, false);
+            self::enter($match, $profile, $redirect, false, true);
         }
         $open = (bool) get_option('users_can_register') && (bool) apply_filters('acemedia_social_signin_allow_registration', true, 'discord');
         if (!$open) {
@@ -256,15 +260,33 @@ final class Discord_Signin {
         if (is_wp_error($user)) {
             self::finish($redirect, 'discord-failed');
         }
-        self::sign_in($user, $profile, true);
-        self::finish($redirect, 'discord-joined', $user, true);
+        self::enter($user, $profile, $redirect, true);
+    }
+
+    /** Discord has proved who this is. Apply the plugin's own login rules, then let them in. */
+    private static function enter(\WP_User $user, array $profile, $redirect, $is_new, $link = false) {
+        if (Social_Signin::locked($user)) {
+            self::finish($redirect, 'discord-locked');
+        }
+        if ($link) {
+            self::store((int) $user->ID, $profile);
+            do_action('acemedia_social_signin_connected', (int) $user->ID, 'discord', $profile);
+        }
+        $step = Social_Signin::second_step_url($user, 'discord', $redirect);
+        if ('' !== $step) {
+            nocache_headers();
+            wp_safe_redirect($step);
+            exit;
+        }
+        self::sign_in($user, $profile, $is_new);
+        self::finish($redirect, $is_new ? 'discord-joined' : 'discord-login', $user, $is_new);
     }
 
     public static function disconnect() {
-        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- verified on the next line.
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput -- the nonce is verified below; clean_redirect() unslashes and validates the address.
         $redirect = self::clean_redirect($_GET['redirect_to'] ?? '');
         $uid = get_current_user_id();
-        if (!$uid || !wp_verify_nonce(isset($_GET['_wpnonce']) ? (string) wp_unslash($_GET['_wpnonce']) : '', 'ace_discord_disconnect')) {
+        if (!$uid || !wp_verify_nonce(isset($_GET['_wpnonce']) ? sanitize_text_field(wp_unslash($_GET['_wpnonce'])) : '', 'ace_discord_disconnect')) {
             self::finish($redirect, 'discord-login-first');
         }
         delete_user_meta($uid, self::META_ID);
@@ -341,12 +363,12 @@ final class Discord_Signin {
     }
 
     /**
-     * A member who protects their account here with a second factor should not be let in by a
-     * Discord account that has none. Filterable for sites that judge it differently.
+     * An account that uses two-step verification is asked for it after Discord (see
+     * Social_Signin::admit()), so nothing is refused here by default. A site that would rather
+     * turn such a sign-in away outright can return true from the filter.
      */
     private static function needs_stronger_proof(\WP_User $user, array $profile) {
-        $has_2fa = '' !== (string) get_user_meta($user->ID, '_acemedia_2fa_secret', true);
-        return (bool) apply_filters('acemedia_discord_signin_require_mfa', $has_2fa && !$profile['mfa'], $user, $profile);
+        return (bool) apply_filters('acemedia_discord_signin_require_mfa', false, $user, $profile);
     }
 
     private static function create_user(array $profile) {
@@ -381,57 +403,6 @@ final class Discord_Signin {
         wp_set_auth_cookie($user->ID, true);
         do_action('wp_login', $user->user_login, $user);
         do_action('acemedia_social_signin_login', $user, 'discord', (bool) $is_new);
-    }
-
-    /* ------------------------------------------------------------------- admin */
-
-    public static function menu() {
-        add_options_page(__('Discord sign-in', 'acemedia-login-block'), __('Discord sign-in', 'acemedia-login-block'), 'manage_options', 'ace-discord-signin', [self::class, 'render_settings']);
-    }
-
-    public static function render_settings() {
-        if (!current_user_can('manage_options')) {
-            wp_die(esc_html__('You cannot change sign-in settings.', 'acemedia-login-block'));
-        }
-        $raw = get_option(self::OPTION, []);
-        $raw = is_array($raw) ? $raw : [];
-        $fixed = defined('ACEMEDIA_DISCORD_CLIENT_ID') && defined('ACEMEDIA_DISCORD_CLIENT_SECRET');
-        echo '<div class="wrap"><h1>' . esc_html__('Discord sign-in', 'acemedia-login-block') . '</h1>';
-        echo '<p>' . esc_html__('Lets people join, log in and connect their account with Discord. It asks Discord only for their identity and email address, and keeps no Discord token.', 'acemedia-login-block') . '</p>';
-        echo '<p>' . esc_html__('In the Discord developer portal, create an application, open OAuth2, and add this address under Redirects:', 'acemedia-login-block') . '</p>';
-        echo '<p><code>' . esc_html(self::redirect_uri()) . '</code></p>';
-        if ($fixed) {
-            echo '<p><strong>' . esc_html__('The client ID and secret are set in wp-config.php, so they cannot be changed here.', 'acemedia-login-block') . '</strong></p></div>';
-            return;
-        }
-        echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="ace_discord_signin_save">';
-        wp_nonce_field('ace_discord_signin_save');
-        echo '<table class="form-table" role="presentation"><tbody>';
-        echo '<tr><th scope="row">' . esc_html__('Enable', 'acemedia-login-block') . '</th><td><label><input type="checkbox" name="enabled" value="1"' . checked(!empty($raw['enabled']), true, false) . '> ' . esc_html__('Offer Discord sign-in', 'acemedia-login-block') . '</label></td></tr>';
-        echo '<tr><th scope="row"><label for="ace-dc-id">' . esc_html__('Client ID', 'acemedia-login-block') . '</label></th><td><input type="text" class="regular-text" id="ace-dc-id" name="client_id" value="' . esc_attr((string) ($raw['client_id'] ?? '')) . '" autocomplete="off"></td></tr>';
-        echo '<tr><th scope="row"><label for="ace-dc-secret">' . esc_html__('Client secret', 'acemedia-login-block') . '</label></th><td><input type="password" class="regular-text" id="ace-dc-secret" name="client_secret" value="" autocomplete="new-password" placeholder="' . esc_attr(!empty($raw['client_secret']) ? __('Saved. Leave blank to keep it.', 'acemedia-login-block') : '') . '"></td></tr>';
-        echo '</tbody></table>';
-        submit_button();
-        echo '</form></div>';
-    }
-
-    public static function save() {
-        if (!current_user_can('manage_options')) {
-            wp_die(esc_html__('You cannot change sign-in settings.', 'acemedia-login-block'));
-        }
-        check_admin_referer('ace_discord_signin_save');
-        $raw = get_option(self::OPTION, []);
-        $raw = is_array($raw) ? $raw : [];
-        $secret = isset($_POST['client_secret']) ? trim((string) wp_unslash($_POST['client_secret'])) : '';
-        $value = [
-            'enabled' => empty($_POST['enabled']) ? 0 : 1,
-            'client_id' => isset($_POST['client_id']) ? preg_replace('/[^0-9]/', '', (string) wp_unslash($_POST['client_id'])) : '',
-            'client_secret' => '' !== $secret ? sanitize_text_field($secret) : (string) ($raw['client_secret'] ?? ''),
-        ];
-        update_option(self::OPTION, $value, false);
-        // Guest pages carry whether the button is offered: purge the page cache after changing this.
-        wp_safe_redirect(admin_url('options-general.php?page=ace-discord-signin&updated=1'));
-        exit;
     }
 }
 Discord_Signin::boot();

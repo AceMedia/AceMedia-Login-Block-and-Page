@@ -38,6 +38,14 @@ class Login_Handler {
         if (!empty($_GET['redirect_to']) && is_string($_GET['redirect_to'])) {
             $url = add_query_arg('redirect_to', wp_validate_redirect(esc_url_raw(wp_unslash($_GET['redirect_to'])), admin_url()), $url);
         }
+        // Carry a social sign-in result across, so the login page can say what happened.
+        foreach (['ace_signin', 'ace_proof', 'ace_user', 'error'] as $key) {
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display codes and a single-use proof, checked where they are used.
+            $value = isset($_GET[$key]) && is_string($_GET[$key]) ? sanitize_text_field(wp_unslash($_GET[$key])) : '';
+            if ('' !== $value && ('error' !== $key || 0 === strpos($value, 'googlesitekit_auth'))) {
+                $url = add_query_arg($key, rawurlencode($value), $url);
+            }
+        }
         wp_safe_redirect($url);
         exit;
     }

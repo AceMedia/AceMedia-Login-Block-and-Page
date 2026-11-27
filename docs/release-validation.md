@@ -31,6 +31,12 @@ php tests/integration-guards.php missing-sodium
 php tests/two-factor-regression.php
 ```
 
+Social sign-in (lockout, second step, single-use proofs, display switches) runs against a disposable WordPress on localhost with the plugin active, and contacts neither Google nor Discord. Its Google checks run only when Site Kit's Sign in with Google module is set up on that site:
+
+```sh
+ACEMEDIA_TEST_DISPOSABLE=1 wp eval-file tests/social-signin.php
+```
+
 The first three guard failure modes substitute environmental conditions in a test harness. To exercise the unmodified version decision with a genuinely unsupported runtime, run `php8.0 -n tests/integration-guards.php actual-guard` or the PHP 8.1 equivalent. Do not run `actual-guard` on a supported runtime: that mode is deliberately for older PHP.
 
 Use disposable WordPress installations for browser, upgrade and concurrency checks. Virtual authenticator credentials, session cookies and fictional account passwords are temporary test data and are not included in this repository or release package.

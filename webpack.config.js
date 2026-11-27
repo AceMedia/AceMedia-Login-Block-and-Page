@@ -8,6 +8,7 @@ module.exports = {
         'password-block': './src/password-block.js',
         'remember-me-block': './src/remember-me-block.js',
         'acemedia-login': './src/ace-login.js',
+        'social-blocks': './src/social-blocks.js',
     },
     output: {
         path: path.resolve(__dirname, 'build'),

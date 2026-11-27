@@ -13,12 +13,20 @@
  * - Hooks so the site decides whether new accounts may be created, where people land, and
  *   what happens when an account is created.
  *
- * Nothing here is switched on by default: a site enqueues the `ace-social-signin` script (or
- * reads google_config()) and mounts the button where it wants it.
+ * The plugin's own login block and login page show the buttons themselves
+ * (includes/frontend/class-social-buttons.php, switched per provider under Settings). A site
+ * can also enqueue the `ace-social-signin` script (or read google_config()) and mount the
+ * button where it wants it.
+ *
+ * A provider proves who someone is; it does not replace this plugin's own rules. Every
+ * provider sign-in passes admit(): the lockout is checked first, and an account that needs a
+ * second step is sent to the login form with a single-use proof in place of its password, so
+ * the usual two-factor prompt, trusted devices, verification and redirects all still apply.
  *
  * Filters: acemedia_social_signin_allow_registration, acemedia_social_signin_username,
  *          acemedia_social_signin_redirect, acemedia_social_signin_send_core_email,
- *          acemedia_social_signin_lazy.
+ *          acemedia_social_signin_lazy, acemedia_social_signin_require_second_factor,
+ *          acemedia_social_signin_show_buttons.
  * Actions: acemedia_social_signin_registered, acemedia_social_signin_login.
  */
 namespace AceLoginBlock\Auth;
@@ -28,6 +36,11 @@ defined('ABSPATH') || exit;
 final class Social_Signin {
     public const SCRIPT = 'ace-social-signin';
     public const PROVIDER_META = '_ace_signin_provider';
+    public const OPTION = 'acemedia_social_signin';
+    /** Marks a proof so the passkey token filter leaves it to this class. */
+    public const PROOF_PREFIX = 'sp';
+    private const PROOF_TRANSIENT = 'ace_social_proof_';
+    private const PROOF_TTL = 300;
     private const GOOGLE_ACTION = 'googlesitekit_auth';
     private const GOOGLE_MODULE = 'sign-in-with-google';
     private const GOOGLE_SETTINGS = 'googlesitekit_sign-in-with-google_settings';
@@ -35,11 +48,16 @@ final class Social_Signin {
 
     /** User id created during this request by a provider sign-in, or 0. */
     private static $created = 0;
+    /** Provider whose proof was accepted as the first factor in this request, or ''. */
+    private static $proved_by = '';
 
     public static function boot() {
         add_action('wp_enqueue_scripts', [self::class, 'register_script'], 5);
         add_action('login_enqueue_scripts', [self::class, 'register_script'], 5);
         add_action('login_init', [self::class, 'guard_google_request'], 1);
+        add_action('login_form_ace_google_disconnect', [self::class, 'handle_google_disconnect']);
+        add_filter('authenticate', [self::class, 'authenticate_with_proof'], 15, 3);
+        add_filter('wp_login_errors', [self::class, 'login_page_messages']);
         add_filter('googlesitekit_' . self::GOOGLE_MODULE . '_tag_blocked', [self::class, 'maybe_block_eager_tag']);
     }
 
@@ -61,6 +79,15 @@ final class Social_Signin {
             return null;
         }
         $auth = self::GOOGLE_AUTH_CLASS;
+        // Site Kit's own names. If a later Site Kit drops one, offer nothing rather than fail.
+        foreach (['COOKIE_NONCE', 'NONCE_TTL', 'COOKIE_REDIRECT_TO', 'CONNECT_EXISTING_USER_NONCE_ACTION'] as $name) {
+            if (!defined($auth . '::' . $name)) {
+                return null;
+            }
+        }
+        if (!is_callable([$auth, 'get_cookie_path'])) {
+            return null;
+        }
         return [
             'clientID' => $client_id,
             'loginURI' => add_query_arg('action', self::GOOGLE_ACTION, wp_login_url()),
@@ -70,6 +97,197 @@ final class Social_Signin {
             'cookiePath' => (string) $auth::get_cookie_path(),
             'errorPrefix' => 'googlesitekit_auth',
         ];
+    }
+
+    /** Why Google sign-in is or is not available: 'ready', 'no-sitekit', 'module-off' or 'no-client'. */
+    public static function google_status() {
+        if (!class_exists(self::GOOGLE_AUTH_CLASS)) {
+            return 'no-sitekit';
+        }
+        if (!in_array(self::GOOGLE_MODULE, (array) get_option('googlesitekit_active_modules', []), true)) {
+            return 'module-off';
+        }
+        return self::google_config() ? 'ready' : 'no-client';
+    }
+
+    /** Which providers the plugin's own login block and login page show. Both on until switched off. */
+    public static function settings() {
+        $raw = get_option(self::OPTION, []);
+        $raw = is_array($raw) ? $raw : [];
+        return [
+            'google' => !isset($raw['google']) || !empty($raw['google']),
+            'discord' => !isset($raw['discord']) || !empty($raw['discord']),
+        ];
+    }
+
+    /**
+     * Whether the plugin itself should draw this provider's button. $context is 'block' (the
+     * login block and the Social sign-in block) or 'login' (wp-login.php).
+     */
+    public static function shows($provider, $context = 'block') {
+        $config = self::config();
+        $show = !empty($config[$provider]) && !empty(self::settings()[$provider]);
+        return (bool) apply_filters('acemedia_social_signin_show_buttons', $show, $provider, $context);
+    }
+
+    /** The login form people use: the chosen login page when there is one, else wp-login.php. */
+    public static function login_page_url(array $args = []) {
+        $page_id = (int) get_option('acemedia_login_block_custom_page', 0);
+        $url = $page_id && 'publish' === get_post_status($page_id) ? get_permalink($page_id) : '';
+        $url = $url ?: wp_login_url();
+        return $args ? add_query_arg(array_map('rawurlencode', $args), $url) : $url;
+    }
+
+    /* ------------------------------------------------------- the login process */
+
+    /**
+     * Every provider sign-in comes through here once the provider has proved who the person is
+     * and before any cookie is set. Returns true to let them in now, or the address to send
+     * them to instead: the login form for their second step, or with a "locked" notice.
+     */
+    public static function admit(\WP_User $user, $provider, $redirect = '') {
+        if (self::locked($user)) {
+            return self::login_page_url(['ace_signin' => sanitize_key($provider) . '-locked']);
+        }
+        $step = self::second_step_url($user, $provider, $redirect);
+        return '' === $step ? true : $step;
+    }
+
+    /** Whether the lockout holds this account or address back, as it would a correct password. */
+    public static function locked(\WP_User $user) {
+        $locked = Login_Lockout::instance()->check_lockout($user, $user->user_login, '');
+        if (!is_wp_error($locked)) {
+            return false;
+        }
+        // Lets the lockout log record the blocked attempt, as it does for a password.
+        do_action('wp_login_failed', $user->user_login, $locked);
+        return true;
+    }
+
+    /**
+     * '' when this account may be let in now. Otherwise the login form's address, carrying a
+     * single-use proof that stands in for the password while the second step is completed.
+     */
+    public static function second_step_url(\WP_User $user, $provider, $redirect = '') {
+        $provider = sanitize_key($provider);
+        $needs = Two_Factor::get_instance()->needs_second_step($user);
+        if (!apply_filters('acemedia_social_signin_require_second_factor', $needs, $user, $provider)) {
+            return '';
+        }
+        $token = self::PROOF_PREFIX . bin2hex(random_bytes(24));
+        set_transient(self::PROOF_TRANSIENT . $token, ['user_id' => (int) $user->ID, 'provider' => $provider], self::PROOF_TTL);
+        $args = ['ace_proof' => $token, 'ace_user' => $user->user_login];
+        $redirect = wp_validate_redirect((string) $redirect, '');
+        if ('' !== $redirect) {
+            $args['redirect_to'] = $redirect;
+        }
+        return self::login_page_url($args);
+    }
+
+    /** True when a client address is locked out, before a provider is even asked. */
+    public static function address_locked() {
+        return is_wp_error(Login_Lockout::instance()->check_lockout(null, '', ''));
+    }
+
+    private static function proof($token) {
+        $token = is_string($token) ? $token : '';
+        if (0 !== strpos($token, self::PROOF_PREFIX) || !preg_match('/^[a-z0-9]{20,80}$/', $token)) {
+            return null;
+        }
+        $data = get_transient(self::PROOF_TRANSIENT . $token);
+        return is_array($data) && !empty($data['user_id']) ? $data : null;
+    }
+
+    private static function proof_matches(\WP_User $user, $username) {
+        $username = (string) $username;
+        return '' !== $username && (hash_equals((string) $user->user_login, $username) || hash_equals((string) $user->user_email, $username));
+    }
+
+    /** Read-only look at a proof, for the request that decides which second step to offer. */
+    public static function inspect_proof($token, $username) {
+        $data = self::proof($token);
+        $user = $data ? get_user_by('id', (int) $data['user_id']) : false;
+        return $user && self::proof_matches($user, $username) ? $user : false;
+    }
+
+    /**
+     * The final login request: a provider's proof stands in for the password, once. Everything
+     * after this in the authenticate chain (lockout, verification, the second factor) runs as usual.
+     */
+    public static function authenticate_with_proof($user, $username, $password) {
+        if (is_wp_error($user)) {
+            return $user;
+        }
+        // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the single-use proof is the credential, as a password would be.
+        $token = isset($_POST['acemedia_passkey_password_token']) ? sanitize_text_field(wp_unslash($_POST['acemedia_passkey_password_token'])) : '';
+        if (0 !== strpos($token, self::PROOF_PREFIX)) {
+            return $user;
+        }
+        $data = self::proof($token);
+        $target = $data ? get_user_by('id', (int) $data['user_id']) : false;
+        // delete_transient() is true for one request only, so a proof cannot be replayed.
+        if (!$target || !self::proof_matches($target, $username) || !delete_transient(self::PROOF_TRANSIENT . $token)) {
+            return new \WP_Error('ace_social_proof_invalid', __('That sign-in has expired. Please start again.', 'acemedia-login-block'));
+        }
+        self::$proved_by = (string) $data['provider'];
+        add_action('wp_login', [self::class, 'after_proof_login'], 20, 2);
+        add_filter('login_redirect', [self::class, 'after_proof_redirect'], 99, 3);
+        return apply_filters('wp_authenticate_user', $target, $password);
+    }
+
+    public static function after_proof_login($login, $user) {
+        if ('' !== self::$proved_by && $user instanceof \WP_User) {
+            do_action('acemedia_social_signin_login', $user, self::$proved_by, false);
+        }
+    }
+
+    public static function after_proof_redirect($to, $requested, $user) {
+        if ('' === self::$proved_by || !$user instanceof \WP_User) {
+            return $to;
+        }
+        $to = (string) apply_filters('acemedia_social_signin_redirect', $to, $user, false, self::$proved_by);
+        return wp_validate_redirect($to, home_url('/'));
+    }
+
+    /** What to tell someone after a provider round trip. '' for results that need no words. */
+    public static function messages() {
+        return [
+            'second-step' => __('One more step: confirm it is you to finish signing in.', 'acemedia-login-block'),
+            'google-linked' => __('Google is now connected to your account.', 'acemedia-login-block'),
+            'google-unlinked' => __('Google has been disconnected from your account.', 'acemedia-login-block'),
+            'google-failed' => __('Google sign-in did not work. Please try again.', 'acemedia-login-block'),
+            'google-closed' => __('Google sign-in did not find an account, and new accounts are not being created at the moment.', 'acemedia-login-block'),
+            'google-locked' => __('Too many failed login attempts. Please try again later.', 'acemedia-login-block'),
+            'discord-locked' => __('Too many failed login attempts. Please try again later.', 'acemedia-login-block'),
+            'discord-linked' => __('Discord is now connected to your account.', 'acemedia-login-block'),
+            'discord-unlinked' => __('Discord has been disconnected from your account.', 'acemedia-login-block'),
+            'discord-taken' => __('That Discord account is already connected to another account here.', 'acemedia-login-block'),
+            'discord-login-first' => __('Log in first, then connect Discord from your account.', 'acemedia-login-block'),
+            'discord-cancelled' => __('Discord sign-in was cancelled.', 'acemedia-login-block'),
+            'discord-expired' => __('That sign-in took too long. Please try again.', 'acemedia-login-block'),
+            'discord-failed' => __('Discord sign-in did not work. Please try again.', 'acemedia-login-block'),
+            'discord-unavailable' => __('Discord sign-in is not available at the moment.', 'acemedia-login-block'),
+            'discord-no-email' => __('Your Discord account needs a verified email address before it can be used here.', 'acemedia-login-block'),
+            'discord-email-exists' => __('An account with that email address already exists. Log in, then connect Discord from your account.', 'acemedia-login-block'),
+            'discord-closed' => __('New accounts are not being created at the moment.', 'acemedia-login-block'),
+            'discord-needs-2fa' => __('This account cannot be opened with Discord. Log in with your username and password.', 'acemedia-login-block'),
+        ];
+    }
+
+    /** wp-login.php: say what happened after a provider sent someone back here. */
+    public static function login_page_messages($errors) {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a display code, looked up in a fixed list.
+        $code = isset($_GET['ace_signin']) ? sanitize_key(wp_unslash($_GET['ace_signin'])) : '';
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+        if ('' === $code && !empty($_GET['ace_proof'])) {
+            $code = 'second-step';
+        }
+        $messages = self::messages();
+        if ('' !== $code && isset($messages[$code]) && $errors instanceof \WP_Error) {
+            $notice = in_array($code, ['second-step', 'google-linked', 'google-unlinked', 'discord-linked', 'discord-unlinked'], true);
+            $errors->add('ace_signin_' . $code, esc_html($messages[$code]), $notice ? 'message' : 'error');
+        }
+        return $errors;
     }
 
     /** Where Site Kit records which Google account a member has linked. */
@@ -103,6 +321,26 @@ final class Social_Signin {
         return true;
     }
 
+    /** A signed-in member's link to unlink Google, for a "Connected accounts" screen. */
+    public static function google_disconnect_url($redirect_to = '') {
+        return wp_nonce_url(add_query_arg(['action' => 'ace_google_disconnect', 'redirect_to' => rawurlencode((string) $redirect_to)], wp_login_url()), 'ace_google_disconnect');
+    }
+
+    public static function handle_google_disconnect() {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput -- the nonce is verified below, and the address is validated on the next line.
+        $raw = isset($_GET['redirect_to']) && is_string($_GET['redirect_to']) ? rawurldecode(wp_unslash($_GET['redirect_to'])) : '';
+        $redirect = wp_validate_redirect($raw, home_url('/'));
+        $uid = get_current_user_id();
+        $nonce = isset($_GET['_wpnonce']) ? sanitize_text_field(wp_unslash($_GET['_wpnonce'])) : '';
+        $ok = $uid && wp_verify_nonce($nonce, 'ace_google_disconnect');
+        if ($ok) {
+            self::disconnect_google($uid);
+        }
+        nocache_headers();
+        wp_safe_redirect(add_query_arg('ace_signin', $ok ? 'google-unlinked' : 'google-failed', $redirect));
+        exit;
+    }
+
     /** Public config for every provider, keyed by provider. A provider that is off is null. */
     public static function config() {
         return ['google' => self::google_config(), 'discord' => class_exists(Discord_Signin::class) ? Discord_Signin::public_config() : null];
@@ -118,7 +356,8 @@ final class Social_Signin {
             return;
         }
         wp_register_script(self::SCRIPT, ACEMEDIA_LOGIN_BLOCK_URL . 'public/social-signin.js', [], (string) @filemtime(ACEMEDIA_LOGIN_BLOCK_PATH . 'public/social-signin.js'), true);
-        wp_add_inline_script(self::SCRIPT, 'window.aceSocialSignin = Object.assign(window.aceSocialSignin || {}, ' . wp_json_encode(self::config()) . ');', 'before');
+        $data = self::config() + ['messages' => self::messages()];
+        wp_add_inline_script(self::SCRIPT, 'window.aceSocialSignin = Object.assign(window.aceSocialSignin || {}, ' . wp_json_encode($data) . ');', 'before');
     }
 
     /**
@@ -131,7 +370,12 @@ final class Social_Signin {
             return $blocked;
         }
         $on_login = isset($GLOBALS['pagenow']) && 'wp-login.php' === $GLOBALS['pagenow'];
-        return !$on_login && (bool) apply_filters('acemedia_social_signin_lazy', false);
+        if ($on_login) {
+            return $blocked;
+        }
+        // A page that carries this plugin's own Google button loads the library itself, on demand.
+        $own = self::shows('google') && is_singular() && (has_block('acemedia/login-block') || has_block('acemedia/social-signin') || has_block('acemedia/connected-accounts'));
+        return (bool) apply_filters('acemedia_social_signin_lazy', $own);
     }
 
     private static function is_google_request() {
@@ -143,6 +387,15 @@ final class Social_Signin {
     public static function guard_google_request() {
         if (!self::is_google_request()) {
             return;
+        }
+        if (!is_user_logged_in()) {
+            // A locked-out address is turned away before Google's answer is even read.
+            if (self::address_locked()) {
+                self::leave(self::login_page_url(['ace_signin' => 'google-locked']));
+            }
+            // Site Kit names the member (wp_set_current_user) just before it sets their cookie.
+            // That is the moment to apply the lockout and second-step rules.
+            add_action('set_current_user', [self::class, 'gate_google'], 1);
         }
         // Site Kit creates an account when registration is open. Let the site say no (a locked
         // sign-up, an invite-only period) without changing the stored setting.
@@ -179,6 +432,30 @@ final class Social_Signin {
                 do_action('acemedia_social_signin_login', $user, 'google', self::$created === (int) $user->ID);
             }
         }, 20, 2);
+    }
+
+    public static function gate_google() {
+        $user = wp_get_current_user();
+        if (!$user instanceof \WP_User || !$user->exists()) {
+            return;
+        }
+        remove_action('set_current_user', [self::class, 'gate_google'], 1);
+        $cookie = constant(self::GOOGLE_AUTH_CLASS . '::COOKIE_REDIRECT_TO');
+        $redirect = isset($_COOKIE[$cookie]) && is_string($_COOKIE[$cookie]) ? esc_url_raw(wp_unslash($_COOKIE[$cookie])) : '';
+        $result = self::admit($user, 'google', $redirect);
+        if (true === $result) {
+            return;
+        }
+        wp_set_current_user(0);
+        // Nothing has been set yet, but make sure no session leaves with this response.
+        wp_clear_auth_cookie();
+        self::leave($result);
+    }
+
+    private static function leave($url) {
+        nocache_headers();
+        wp_safe_redirect($url);
+        exit;
     }
 
     /**

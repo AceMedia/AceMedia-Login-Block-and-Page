@@ -4,7 +4,7 @@
  * Description:       A block to replace the WordPress login page using a custom page and its template from the site editor.
  * Requires at least: 6.6
  * Requires PHP:      8.2
- * Version:           0.432.1
+ * Version:           0.433.0
  * Author:            Shane Rounce
  * License:           GPL-2.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
@@ -89,7 +89,7 @@ if (!$acemedia_runtime_ready) {
 
 
 // Define plugin constants
-define('ACEMEDIA_LOGIN_BLOCK_VERSION', '0.432.1');
+define('ACEMEDIA_LOGIN_BLOCK_VERSION', '0.433.0');
 define('ACEMEDIA_LOGIN_BLOCK_PATH', plugin_dir_path(__FILE__));
 define('ACEMEDIA_LOGIN_BLOCK_URL', plugin_dir_url(__FILE__));
 
@@ -128,6 +128,8 @@ require_once ACEMEDIA_LOGIN_BLOCK_PATH . 'includes/utils/class-security.php';
 // Frontend includes
 require_once ACEMEDIA_LOGIN_BLOCK_PATH . 'includes/frontend/class-assets.php';
 require_once ACEMEDIA_LOGIN_BLOCK_PATH . 'includes/frontend/class-login-page.php';
+require_once ACEMEDIA_LOGIN_BLOCK_PATH . 'includes/frontend/class-social-buttons.php';
+require_once ACEMEDIA_LOGIN_BLOCK_PATH . 'includes/admin/class-social-settings.php';
 
 
 

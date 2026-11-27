@@ -262,6 +262,7 @@ private function acemedia_render_site_logo_setting() {
         $tabs = [
             'settings' => __('Settings', 'acemedia-login-block'),
             'security' => __('Security', 'acemedia-login-block'),
+            'social' => __('Social sign-in', 'acemedia-login-block'),
         ];
         if (!isset($tabs[$tab])) {
             $tab = 'settings';
@@ -282,6 +283,8 @@ private function acemedia_render_site_logo_setting() {
 
         if ($tab === 'security') {
             Security_Page::instance()->render();
+        } elseif ($tab === 'social') {
+            Social_Settings::render();
         } else {
             include ACEMEDIA_LOGIN_BLOCK_PATH . 'includes/templates/admin/settings-page.php';
         }

@@ -107,6 +107,18 @@ class Two_Factor {
     }
 
     /**
+     * Whether a sign-in that proved identity some other way (a social provider) still owes
+     * this account's second step. Mirrors validate_2fa(): a remembered device counts, except
+     * where the role insists on a passkey.
+     */
+    public function needs_second_step($user) {
+        if (!$user instanceof \WP_User || !$this->user_requires_2fa($user)) {
+            return false;
+        }
+        return $this->user_requires_passkey_2fa($user) || !$this->is_trusted_device($user->ID);
+    }
+
+    /**
      * Validate 2FA during login
      */
     public function validate_2fa($user, $username, $password) {
@@ -366,7 +378,10 @@ class Two_Factor {
         $password_token = sanitize_text_field((string) $request->get_param('passwordToken'));
         $passkey_authenticator = null;
         if ($password_token !== '') {
-            $passkey_user = Passkeys::inspect_password_token($password_token, $username);
+            // A social provider's proof stands where a passkey's would.
+            $passkey_user = class_exists(Social_Signin::class) && 0 === strpos($password_token, Social_Signin::PROOF_PREFIX)
+                ? Social_Signin::inspect_proof($password_token, $username)
+                : Passkeys::inspect_password_token($password_token, $username);
             if (!($passkey_user instanceof \WP_User)) {
                 return new \WP_Error('authentication_failed', __('Unable to sign in with those details.', 'acemedia-login-block'), ['status' => 403]);
             }

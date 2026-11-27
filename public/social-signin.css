@@ -1,0 +1,149 @@
+/* Social sign-in buttons and the Connected accounts list. Loaded only where one is shown. */
+.ace-social-signin {
+	box-sizing: border-box;
+	max-width: 400px;
+	margin: 16px 0 0;
+}
+
+.ace-social-signin--login-page {
+	margin: 16px auto 0;
+	padding: 0 24px;
+}
+
+.ace-social-signin__divider {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin: 0 0 12px;
+	font-size: 13px;
+	opacity: 0.75;
+}
+
+.ace-social-signin__divider::before,
+.ace-social-signin__divider::after {
+	content: "";
+	flex: 1;
+	border-top: 1px solid currentColor;
+	opacity: 0.35;
+}
+
+.ace-social-signin__buttons {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.ace-social-signin.is-busy .ace-social-signin__buttons {
+	opacity: 0.6;
+	pointer-events: none;
+}
+
+/* Google draws its own button in here; hold its height so the page does not jump. */
+.ace-social-signin__google {
+	min-height: 40px;
+}
+
+.ace-social-signin__google[hidden] {
+	display: none;
+}
+
+.ace-social-signin__discord,
+.ace-social-signin__discord:visited {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	min-height: 40px;
+	padding: 8px 16px;
+	border-radius: 4px;
+	background: #5865f2;
+	color: #fff;
+	font-size: 14px;
+	font-weight: 500;
+	line-height: 1.3;
+	text-decoration: none;
+}
+
+.ace-social-signin__discord:hover,
+.ace-social-signin__discord:focus {
+	background: #4752c4;
+	color: #fff;
+}
+
+.ace-social-signin__discord:focus-visible {
+	outline: 2px solid #1d2327;
+	outline-offset: 2px;
+}
+
+.ace-social-signin__discord svg {
+	flex: none;
+}
+
+.ace-social-signin__message {
+	margin: 12px 0 0;
+	padding: 8px 12px;
+	border-left: 4px solid #d63638;
+	background: #fcf0f1;
+	color: #1d2327;
+	font-size: 14px;
+}
+
+.ace-social-signin__message.is-notice {
+	border-left-color: #2271b1;
+	background: #f0f6fc;
+}
+
+.ace-social-signin__message[hidden] {
+	display: none;
+}
+
+.ace-connected-accounts {
+	max-width: 560px;
+}
+
+.ace-connected-accounts__list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.ace-connected-accounts__row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 16px;
+	padding: 12px 0;
+	border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.ace-connected-accounts__name {
+	min-width: 90px;
+	font-weight: 600;
+}
+
+.ace-connected-accounts__status {
+	flex: 1;
+	min-width: 140px;
+	opacity: 0.8;
+}
+
+.ace-connected-accounts__google {
+	min-height: 40px;
+}
+
+/* Editor stand-in for Google's own button. */
+.ace-social-signin__editor-google {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 40px;
+	padding: 8px 16px;
+	border: 1px solid #dadce0;
+	border-radius: 4px;
+	background: #fff;
+	color: #3c4043;
+	font-size: 14px;
+	font-weight: 500;
+}

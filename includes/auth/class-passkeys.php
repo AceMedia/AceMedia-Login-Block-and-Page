@@ -1201,7 +1201,8 @@ class Passkeys {
             ? sanitize_text_field(wp_unslash($_POST['acemedia_passkey_password_token']))
             : '';
 
-        if (!$token) {
+        // A social sign-in proof travels in the same field and is checked by Social_Signin.
+        if (!$token || (class_exists(Social_Signin::class) && 0 === strpos($token, Social_Signin::PROOF_PREFIX))) {
             return $user;
         }
 

@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SLUG = 'acemedia-login-block'
 VERSION = json.loads((ROOT / 'package.json').read_text())['version']
 FILES = ('acemedia-login-block.php', 'uninstall.php', 'readme.txt', 'LICENSE', 'composer.json', 'assets/turnstile.js')
-TREES = ('build', 'includes', 'vendor')
+TREES = ('build', 'includes', 'public', 'vendor')
 DENY = {'AGENTS.md', 'CLAUDE.md', 'SKILL.md', '.env', '__pycache__', 'node_modules', 'tests', 'test', '_test'}
 lock = json.loads((ROOT / 'composer.lock').read_text())
 installed = json.loads((ROOT / 'vendor/composer/installed.json').read_text())
@@ -18,7 +18,7 @@ expected = {p['name']: p['version'] for p in lock['packages']}
 actual = {p['name']: p['version'] for p in installed['packages']}
 if actual != expected or installed.get('dev-package-names'):
     raise SystemExit('Vendor does not match locked production packages; run composer install --no-dev.')
-for required in (*FILES, *TREES, 'vendor/autoload.php', 'build/acemedia-login.js', 'build/login-block.js'):
+for required in (*FILES, *TREES, 'vendor/autoload.php', 'build/acemedia-login.js', 'build/login-block.js', 'build/social-blocks.js', 'public/social-signin.js', 'public/social-signin.css'):
     if not (ROOT / required).exists():
         raise SystemExit(f'Missing release input: {required}')
 paths = [ROOT / name for name in FILES]

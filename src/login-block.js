@@ -3,7 +3,7 @@
  */
 import { __ } from '@wordpress/i18n';
 import { useBlockProps, InnerBlocks, InspectorControls } from '@wordpress/block-editor';
-import { TextControl, PanelBody, RadioControl, SelectControl, Notice } from '@wordpress/components';
+import { TextControl, PanelBody, RadioControl, SelectControl, ToggleControl, Notice } from '@wordpress/components';
 import { registerBlockType } from '@wordpress/blocks';
 
 /**
@@ -27,10 +27,14 @@ registerBlockType('acemedia/login-block', {
             type: 'string',
             default: 'full', // Default to the full template
         },
+        socialButtons: {
+            type: 'boolean',
+            default: true,
+        },
     },
 
     edit: ({ attributes, setAttributes }) => {
-        const { labelRemember, labelLogIn, templateType } = attributes;
+        const { labelRemember, labelLogIn, templateType, socialButtons } = attributes;
 
         // Full template
         const FULL_TEMPLATE = [
@@ -95,6 +99,15 @@ registerBlockType('acemedia/login-block', {
                                 { label: __('Minimal Template', 'acemedia-login-block'), value: 'minimal' },
                             ]}
                             onChange={(value) => setAttributes({ templateType: value })}
+                        />
+                    </PanelBody>
+                    <PanelBody title={__('Social sign-in', 'acemedia-login-block')} initialOpen={false}>
+                        <ToggleControl
+                            __nextHasNoMarginBottom
+                            label={__('Show Google and Discord buttons under this form', 'acemedia-login-block')}
+                            help={__('Only providers that are set up in Settings → Ace Login Block → Social sign-in appear. To choose their position, order and wording, add the Social sign-in block instead.', 'acemedia-login-block')}
+                            checked={socialButtons}
+                            onChange={(value) => setAttributes({ socialButtons: value })}
                         />
                     </PanelBody>
                 </InspectorControls>
