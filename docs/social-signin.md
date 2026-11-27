@@ -8,21 +8,21 @@ Settings → Ace Login Block → Social sign-in shows the state of each provider
 
 - **Google** needs Site Kit by Google with its Sign in with Google module set up. The tab says "Site Kit connected" when it is, and lists what is missing when it is not. This plugin keeps no Google keys.
 - **Discord** needs the Client ID and Client Secret of your own Discord application. The tab shows the exact redirect address to add under OAuth2 → Redirects in Discord's developer portal. The secret is stored encrypted, or can be set in `wp-config.php` (see below).
-- **Show the button** (one tick box per provider, on by default) controls whether the plugin draws that button itself. Untick it on a site that mounts its own buttons.
+- **Show the button** (one tick box per provider, off by default) adds that button under the Login block and on the login page. Leave it off on a site that mounts its own buttons: the hooks, `mountGoogle`, `discordUrl` and the PHP helpers work whatever it is set to.
 
 Where the buttons appear:
 
 | Place | Google | Discord |
 | --- | --- | --- |
-| Under the Login block | Yes | Yes |
-| The Social sign-in block (`acemedia/social-signin`): choose providers, order, Google wording, Discord label and divider text | Yes | Yes |
-| `wp-login.php` | Site Kit draws its own | Yes |
+| Under the Login block, when the provider's box is ticked | Yes | Yes |
+| The Social sign-in block (`acemedia/social-signin`): choose providers, order, Google wording, Discord label and divider text. Placing it is the opt-in, so it ignores the tick boxes | Yes | Yes |
+| `wp-login.php` | Site Kit draws its own | When its box is ticked |
 
 The Login block has a "Social sign-in" panel to switch the buttons off for that one form. Buttons are never shown to someone who is already logged in, and nothing is printed or loaded while no provider is set up.
 
 A signed-in member links or unlinks a provider with the Connected accounts block (`acemedia/connected-accounts`). On the Your Profile screen, Site Kit provides the Google section and this plugin adds Discord.
 
-The filter `acemedia_social_signin_show_buttons` (bool, provider, context `block` or `login`) overrides the tick boxes in code.
+The filter `acemedia_social_signin_show_buttons` (bool, provider, context `block`, `login` or `placed`) overrides the tick boxes in code.
 
 ## How a provider sign-in passes through the login process
 

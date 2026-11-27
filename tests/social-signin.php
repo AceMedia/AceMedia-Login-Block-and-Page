@@ -64,13 +64,17 @@ try {
     ace_expect( 0 === strpos( $stored['client_secret'], 'aceenc:' ) && 'fixture-secret' === Discord_Signin::settings()['client_secret'], 'The Discord secret is stored encrypted and read back' );
     update_option( Discord_Signin::OPTION, array( 'enabled' => 1, 'client_id' => '100000000000000001', 'client_secret' => 'legacy-plain' ), false );
     ace_expect( 'legacy-plain' === Discord_Signin::settings()['client_secret'], 'A secret saved by an earlier version still works' );
-    ace_expect( Social_Signin::shows( 'discord' ) && false !== strpos( Social_Buttons::render( array( 'providers' => array( 'discord' ) ) ), 'data-ace-discord' ), 'A configured Discord shows its button' );
-    update_option( Social_Signin::OPTION, array( 'google' => 1, 'discord' => 0 ) );
-    ace_expect( ! Social_Signin::shows( 'discord' ) && null !== Social_Signin::config()['discord'], 'The display switch hides the button without switching Discord off for sites that mount their own' );
-    delete_option( Social_Signin::OPTION );
+    ace_expect( ! Social_Signin::shows( 'discord' ) && ! Social_Signin::shows( 'discord', 'login' ) && '' === Social_Buttons::render(), 'A configured Discord shows no button until its box is ticked' );
+    ace_expect( '' === Social_Buttons::under_login_block( '', array() ) && '<div>x</div>' === Social_Buttons::under_login_block( '<div>x</div>', array() ), 'The login block is left exactly as it was' );
+    ace_expect( null !== Social_Signin::config()['discord'] && '' !== Discord_Signin::public_config()['startURL'], 'Discord still works for a site that mounts its own button' );
+    ace_expect( Social_Signin::shows( 'discord', 'placed' ) && false !== strpos( Social_Buttons::render( array( 'providers' => array( 'discord' ), 'context' => 'placed' ) ), 'data-ace-discord' ), 'A Social sign-in block placed on a page shows the button without the tick box' );
+    update_option( Social_Signin::OPTION, array( 'google' => 0, 'discord' => 1 ) );
+    ace_expect( Social_Signin::shows( 'discord' ) && false !== strpos( Social_Buttons::render( array( 'providers' => array( 'discord' ) ) ), 'data-ace-discord' ) && false !== strpos( Social_Buttons::under_login_block( '<div>x</div>', array() ), 'data-ace-discord' ), 'Ticking the box shows the Discord button under the login block' );
+    ace_expect( ! Social_Signin::shows( 'google' ), 'Each provider has its own box' );
     wp_set_current_user( $plain->ID );
     ace_expect( '' === Social_Buttons::render(), 'Someone already logged in is not shown sign-in buttons' );
     wp_set_current_user( 0 );
+    delete_option( Social_Signin::OPTION );
 
     /* An ordinary account is let straight in. */
     ace_expect( true === Social_Signin::admit( $plain, 'discord', home_url( '/' ) ), 'An account with no second step is admitted' );

@@ -2,8 +2,9 @@
 /**
  * The plugin's own social sign-in buttons.
  *
- * - Under the login block, automatically (switch off per block, or per provider in Settings).
+ * - Under the login block, once a provider's "Show the button" box is ticked in Settings.
  * - The "Social sign-in" block, to choose where they sit, their order and their wording.
+ *   Placing it is the opt-in, so it needs no tick box.
  * - On wp-login.php: Discord only, because Site Kit already draws Google's button there.
  * - The "Connected accounts" block, where a signed-in member links or unlinks a provider.
  *
@@ -37,19 +38,26 @@ final class Social_Buttons {
         wp_enqueue_style('ace-social-signin', ACEMEDIA_LOGIN_BLOCK_URL . 'public/social-signin.css', [], (string) @filemtime(ACEMEDIA_LOGIN_BLOCK_PATH . 'public/social-signin.css'));
     }
 
-    private static function anything_available() {
-        return (bool) array_filter(Social_Signin::config());
+    /**
+     * The login form needs the script with no button on it in one case only: someone has just
+     * come back from a provider (a site's own button, perhaps) with a result or a second step.
+     */
+    private static function returning() {
+        if (!array_filter(Social_Signin::config())) {
+            return false;
+        }
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- presence only; the values are checked where they are used.
+        return isset($_GET['ace_proof']) || isset($_GET['ace_signin']);
     }
 
-    /** The login block's page needs the script even with no button, to finish a second step. */
     public static function login_block_assets() {
-        if (self::anything_available() && has_block('acemedia/login-block')) {
+        if (self::returning() && has_block('acemedia/login-block')) {
             self::assets();
         }
     }
 
     public static function login_page_assets() {
-        if (self::anything_available()) {
+        if (self::returning()) {
             self::assets();
         }
     }
@@ -61,7 +69,7 @@ final class Social_Buttons {
 
     /**
      * The buttons. $args: providers (ordered list of 'google' and 'discord'), google_text,
-     * discord_label, divider ('' for none), context ('block' or 'login'), move_after (a CSS
+     * discord_label, divider ('' for none), context ('block', 'login' or 'placed'), move_after (a CSS
      * selector the script moves the buttons behind, used on wp-login.php).
      * Returns '' when there is nothing to show, including for someone already signed in.
      */
@@ -115,6 +123,9 @@ final class Social_Buttons {
         if (isset($attrs['socialButtons']) && !$attrs['socialButtons']) {
             return $html;
         }
+        if (!Social_Signin::shows('google') && !Social_Signin::shows('discord')) {
+            return $html;
+        }
         if (false !== strpos($html, 'data-ace-social') || has_block('acemedia/social-signin')) {
             return $html;
         }
@@ -165,8 +176,8 @@ final class Social_Buttons {
         wp_enqueue_script('acemedia-social-blocks-editor', ACEMEDIA_LOGIN_BLOCK_URL . 'build/social-blocks.js', ['wp-blocks', 'wp-element', 'wp-block-editor', 'wp-components', 'wp-i18n'], (string) filemtime($file), true);
         wp_set_script_translations('acemedia-social-blocks-editor', 'acemedia-login-block');
         wp_add_inline_script('acemedia-social-blocks-editor', 'window.aceSocialBlocks = ' . wp_json_encode([
-            'google' => Social_Signin::shows('google'),
-            'discord' => Social_Signin::shows('discord'),
+            'google' => Social_Signin::shows('google', 'placed'),
+            'discord' => Social_Signin::shows('discord', 'placed'),
             'settingsUrl' => current_user_can('manage_options') ? admin_url('options-general.php?page=acemedia-login-block&tab=social') : '',
         ]) . ';', 'before');
     }
@@ -194,6 +205,7 @@ final class Social_Buttons {
             'google_text' => (string) ($attrs['googleText'] ?? 'continue_with'),
             'discord_label' => sanitize_text_field((string) ($attrs['discordLabel'] ?? '')),
             'divider' => sanitize_text_field((string) ($attrs['dividerText'] ?? '')),
+            'context' => 'placed',
         ]);
         return '' === $html ? '' : '<div ' . get_block_wrapper_attributes() . '>' . $html . '</div>';
     }

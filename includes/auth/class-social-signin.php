@@ -13,8 +13,8 @@
  * - Hooks so the site decides whether new accounts may be created, where people land, and
  *   what happens when an account is created.
  *
- * The plugin's own login block and login page show the buttons themselves
- * (includes/frontend/class-social-buttons.php, switched per provider under Settings). A site
+ * The plugin's own login block and login page can show the buttons themselves
+ * (includes/frontend/class-social-buttons.php, switched on per provider under Settings). A site
  * can also enqueue the `ace-social-signin` script (or read google_config()) and mount the
  * button where it wants it.
  *
@@ -110,23 +110,27 @@ final class Social_Signin {
         return self::google_config() ? 'ready' : 'no-client';
     }
 
-    /** Which providers the plugin's own login block and login page show. Both on until switched off. */
+    /**
+     * Which providers the plugin adds to its login block and login page by itself. Both are off
+     * until a site owner ticks them, so an update never puts a new button on a site.
+     */
     public static function settings() {
         $raw = get_option(self::OPTION, []);
         $raw = is_array($raw) ? $raw : [];
         return [
-            'google' => !isset($raw['google']) || !empty($raw['google']),
-            'discord' => !isset($raw['discord']) || !empty($raw['discord']),
+            'google' => !empty($raw['google']),
+            'discord' => !empty($raw['discord']),
         ];
     }
 
     /**
-     * Whether the plugin itself should draw this provider's button. $context is 'block' (the
-     * login block and the Social sign-in block) or 'login' (wp-login.php).
+     * Whether the plugin itself should draw this provider's button. $context is 'block' (added
+     * under the login block), 'login' (wp-login.php) or 'placed' (a Social sign-in block someone
+     * put on the page, which is its own opt-in and needs no tick box).
      */
     public static function shows($provider, $context = 'block') {
         $config = self::config();
-        $show = !empty($config[$provider]) && !empty(self::settings()[$provider]);
+        $show = !empty($config[$provider]) && ('placed' === $context || !empty(self::settings()[$provider]));
         return (bool) apply_filters('acemedia_social_signin_show_buttons', $show, $provider, $context);
     }
 
@@ -374,7 +378,7 @@ final class Social_Signin {
             return $blocked;
         }
         // A page that carries this plugin's own Google button loads the library itself, on demand.
-        $own = self::shows('google') && is_singular() && (has_block('acemedia/login-block') || has_block('acemedia/social-signin') || has_block('acemedia/connected-accounts'));
+        $own = is_singular() && ((self::shows('google') && has_block('acemedia/login-block')) || has_block('acemedia/social-signin') || has_block('acemedia/connected-accounts'));
         return (bool) apply_filters('acemedia_social_signin_lazy', $own);
     }
 

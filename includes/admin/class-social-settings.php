@@ -52,7 +52,7 @@ final class Social_Settings {
         }
 
         echo '<p>' . esc_html__('Let people log in, join and connect their account with Google or Discord. Each one is optional. A provider only proves who someone is: the lockout, two-step verification, passkey rules and redirects set up in this plugin still apply to them.', 'acemedia-login-block') . '</p>';
-        echo '<p>' . esc_html__('The buttons appear under the Login Block and on the login page. To choose their position, order and wording, add the Social sign-in block. The Connected accounts block lets a signed-in member link or unlink a provider.', 'acemedia-login-block') . '</p>';
+        echo '<p>' . esc_html__('Nothing is shown to visitors until you choose it. Tick "Show the button" for a provider to add it under the Login Block and on the login page, or add the Social sign-in block to a page to choose the position, order and wording yourself. The Connected accounts block lets a signed-in member link or unlink a provider.', 'acemedia-login-block') . '</p>';
 
         echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="ace_social_signin_save">';
         wp_nonce_field('ace_social_signin_save');
@@ -85,7 +85,7 @@ final class Social_Settings {
             }
         }
         echo '<table class="form-table" role="presentation"><tbody><tr><th scope="row">' . esc_html__('Show the button', 'acemedia-login-block') . '</th><td><label><input type="checkbox" name="show_google" value="1"' . checked($show['google'], true, false) . '> ' . esc_html__('Show "Sign in with Google" under the Login Block', 'acemedia-login-block') . '</label>';
-        echo '<p class="description">' . esc_html__('Site Kit adds its own Google button to the standard login page. When this is on, the button, and Google\'s script that draws it, load on pages that show it and only while Site Kit\'s module is connected.', 'acemedia-login-block') . '</p></td></tr></tbody></table>';
+        echo '<p class="description">' . esc_html__('Off until you tick it. Site Kit adds its own Google button to the standard login page. When this is on, the button, and Google\'s script that draws it, load on pages that show it and only while Site Kit\'s module is connected.', 'acemedia-login-block') . '</p></td></tr></tbody></table>';
 
         /* ---- Discord ---- */
         echo '<h2>' . esc_html__('Discord', 'acemedia-login-block') . '</h2>';
@@ -109,7 +109,7 @@ final class Social_Settings {
             echo '<p class="description">' . esc_html__('Stored encrypted. To keep it out of the database altogether, define ACEMEDIA_DISCORD_CLIENT_ID and ACEMEDIA_DISCORD_CLIENT_SECRET in wp-config.php instead.', 'acemedia-login-block') . '</p></td></tr>';
         }
         echo '<tr><th scope="row">' . esc_html__('Show the button', 'acemedia-login-block') . '</th><td><label><input type="checkbox" name="show_discord" value="1"' . checked($show['discord'], true, false) . '> ' . esc_html__('Show "Continue with Discord" under the Login Block and on the login page', 'acemedia-login-block') . '</label>';
-        echo '<p class="description">' . esc_html__('Untick this if your theme or another plugin places the button itself.', 'acemedia-login-block') . '</p></td></tr>';
+        echo '<p class="description">' . esc_html__('Off until you tick it. Leave it off if your theme or another plugin places the button itself.', 'acemedia-login-block') . '</p></td></tr>';
         echo '</tbody></table>';
 
         echo '<h2>' . esc_html__('New accounts', 'acemedia-login-block') . '</h2><p>';

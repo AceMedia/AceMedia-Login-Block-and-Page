@@ -105,7 +105,7 @@ registerBlockType('acemedia/login-block', {
                         <ToggleControl
                             __nextHasNoMarginBottom
                             label={__('Show Google and Discord buttons under this form', 'acemedia-login-block')}
-                            help={__('Only providers that are set up in Settings → Ace Login Block → Social sign-in appear. To choose their position, order and wording, add the Social sign-in block instead.', 'acemedia-login-block')}
+                            help={__('Only providers whose “Show the button” box is ticked in Settings → Ace Login Block → Social sign-in appear. To choose their position, order and wording, add the Social sign-in block instead.', 'acemedia-login-block')}
                             checked={socialButtons}
                             onChange={(value) => setAttributes({ socialButtons: value })}
                         />

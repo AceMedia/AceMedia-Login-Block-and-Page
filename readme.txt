@@ -33,7 +33,7 @@ Ace Login Block allows you to replace the default WordPress login page with a cu
 * A Security tab with a log of failed and blocked logins, filters, one-click unlocking and an optional email when a lockout happens.
 * Optional Cloudflare Turnstile checks for login, second-factor verification, registration, password recovery and passkey requests, with per-step controls and a multisite network policy.
 * Passkey policy settings: RP ID override, attestation preference, and per-role passwordless control.
-* Optional "Sign in with Google" (through Site Kit by Google) and "Sign in with Discord" buttons under the Login block and on the login page, a Social sign-in block to place them yourself, and a Connected accounts block so members can link or unlink a provider. Lockout, two-factor and redirect rules still apply to these sign-ins.
+* Optional "Sign in with Google" (through Site Kit by Google) and "Sign in with Discord" buttons under the Login block and on the login page, off until you switch them on, a Social sign-in block to place them yourself, and a Connected accounts block so members can link or unlink a provider. Lockout, two-factor and redirect rules still apply to these sign-ins.
 
 *Security:*
 
@@ -58,7 +58,7 @@ Privacy: https://www.cloudflare.com/privacypolicy/
 
 = Sign in with Google (optional) =
 
-This plugin has no Google keys of its own. Google sign-in is offered only when Site Kit by Google is installed and an administrator has set up its Sign in with Google module, and it can be hidden under Settings > Ace Login Block > Social sign-in.
+This plugin has no Google keys of its own. Its Google button is off by default. It is shown only when Site Kit by Google is installed, an administrator has set up Site Kit's Sign in with Google module, and an administrator has then either ticked "Show the button" under Settings > Ace Login Block > Social sign-in or placed the Social sign-in or Connected accounts block on a page.
 
 When it is on, pages that show the button load Google's Sign in with Google library from `accounts.google.com` in the visitor's browser, at the point the button comes into view. Loading it sends the visitor's IP address and browser details to Google, along with the site's Google client ID. When someone chooses to sign in, Google returns a signed credential holding their name, email address and Google account ID, which is posted to this site and verified by Site Kit. Nothing is sent to Google about visitors on pages that do not show the button.
 
@@ -68,7 +68,7 @@ Privacy: https://policies.google.com/privacy
 
 = Sign in with Discord (optional) =
 
-Discord sign-in is off until an administrator enters the Client ID and Client Secret of their own Discord application under Settings > Ace Login Block > Social sign-in and ticks Enable. No Discord script is loaded on your pages: the button is a plain link.
+Discord sign-in is off until an administrator enters the Client ID and Client Secret of their own Discord application under Settings > Ace Login Block > Social sign-in and ticks Enable. Its button is shown once they tick "Show the button" or place the Social sign-in block. No Discord script is loaded on your pages: the button is a plain link.
 
 When someone chooses the button, their browser is sent to `discord.com` to approve the sign-in. Discord sends them back with a one-time code, and this site sends that code with the application's Client ID and Client Secret to Discord's API (`discord.com/api`) to read the person's Discord ID, username, display name, avatar reference, email address and whether that address is verified. The Discord ID, username and avatar address are stored with the member's account so they can log in again. The access token is used once and never stored, and servers and roles are never requested.
 
@@ -120,7 +120,7 @@ Yes. Use the Live Preview button on this page to open a demo members site in Wor
 
 = How do I add Google or Discord sign-in? =
 
-Open Settings > Ace Login Block > Social sign-in. For Google, install Site Kit by Google and set up its Sign in with Google module: this screen then shows Site Kit as connected and the button appears under the Login block. For Discord, create an application in the Discord developer portal, add the redirect address shown on the screen, then paste in its Client ID and Client Secret and tick Enable. Use the Social sign-in block to choose where the buttons sit, their order and their wording, and the Connected accounts block to let members link or unlink a provider.
+Open Settings > Ace Login Block > Social sign-in. For Google, install Site Kit by Google and set up its Sign in with Google module: this screen then shows Site Kit as connected. For Discord, create an application in the Discord developer portal, add the redirect address shown on the screen, then paste in its Client ID and Client Secret and tick Enable. Tick "Show the button" for each provider you want under the Login block and on the login page: nothing is shown until you do. Or use the Social sign-in block to choose where the buttons sit, their order and their wording, and the Connected accounts block to let members link or unlink a provider.
 
 = Do Google and Discord sign-ins skip two-factor authentication? =
 
@@ -144,7 +144,7 @@ Yes. Passkeys require a secure context (HTTPS or `http://localhost`).
 
 = 0.433.0 =
 Release Date: 2026-11-27
-* Add optional social sign-in. "Sign in with Google" appears under the Login block when Site Kit by Google's Sign in with Google module is set up, and "Sign in with Discord" appears there and on the login page once you enter your own Discord application details.
+* Add optional social sign-in, off by default. Once switched on, "Sign in with Google" appears under the Login block when Site Kit by Google's Sign in with Google module is set up, and "Sign in with Discord" appears there and on the login page once you enter your own Discord application details. Updating changes nothing on your site until you tick a box.
 * New Social sign-in tab in the settings, showing whether Site Kit is connected, what to do if it is not, the Discord fields and the exact redirect address to paste into Discord.
 * New Social sign-in block to choose the position, order and wording of the buttons, and a Connected accounts block (plus a profile section) where members link or unlink Google and Discord.
 * Provider sign-ins go through the plugin's login rules: lockouts are checked first, an account with two-factor authentication or a passkey requirement is asked for it before it is let in, and role redirects apply.
