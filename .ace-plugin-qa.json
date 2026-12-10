@@ -1,0 +1,13 @@
+{
+  "$comment": "Read by ace-plugin-test (https://github.com/AceMedia/Ace-Plugin-QA). See its docs/CONFIG.md.",
+  "build": "composer install --no-dev --no-interaction --quiet && python3 scripts/build-release.py",
+  "zip": "dist/*.zip",
+  "a11y": [
+    "/"
+  ],
+  "upgrade_from": [
+    {
+      "github_release": "AceMedia/AceMedia-Login-Block-and-Page"
+    }
+  ]
+}

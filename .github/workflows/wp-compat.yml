@@ -1,0 +1,25 @@
+# Full suite on the release ZIP against stable and nightly WordPress, including the WordPress Core
+# plugin compatibility runner, via https://github.com/AceMedia/Ace-Plugin-QA (settings in .ace-plugin-qa.json).
+# Not a required check: it runs weekly to catch upstream changes, and by hand before a release.
+name: WordPress compatibility
+
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+    inputs:
+      wp:
+        description: WordPress versions, comma separated (blank = latest,nightly)
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  qa:
+    uses: AceMedia/Ace-Plugin-QA/.github/workflows/plugin-qa.yml@b1627802aa73f60ed95aee1d3858d620a5b18d46
+    with:
+      build: composer install --no-dev --no-interaction --quiet && python3 scripts/build-release.py
+      zip: dist/*.zip
+      wp: ${{ inputs.wp || '' }}
+      qa-ref: b1627802aa73f60ed95aee1d3858d620a5b18d46
