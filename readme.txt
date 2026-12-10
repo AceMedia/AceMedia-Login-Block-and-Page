@@ -2,9 +2,9 @@
 Contributors: shanerounce
 Tags: login, passkeys, two-factor, security, custom login
 Requires at least: 6.6
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 0.433.0
+Stable tag: 0.433.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -141,6 +141,11 @@ Yes. Passkeys require a secure context (HTTPS or `http://localhost`).
 7. Passkeys and two-factor options on a user's profile.
 
 == Changelog ==
+
+= 0.433.1 =
+Release Date: 2026-12-10
+
+* Tested up to WordPress 7.2.
 
 = 0.433.0 =
 Release Date: 2026-11-27
